@@ -1,408 +1,157 @@
 ---
-name: service_customer
-description: Use this skill when the user is preparing a project for delivery and wants a delivery-grade review, cleanup, optimization, and documentation polish. Triggers include "交付前检查"、"交付级检查"、"准备交付"、"项目交付优化"、"复现性检查"、"删掉客户两个字"、"去 AI 味"、"check before delivery"、"polish the repo for handoff"、"make this reproducible on another machine"。Applies to Python / R / MATLAB / 深度学习 / 机器学习 / 通信仿真 / 数据分析 / 论文复现 / 工程部署等任何以中文 Markdown 文档交付的项目。
-version: 1.0.0
+name: service-customer
+description: Audit, repair, validate, and package a project for delivery with evidence-backed reproducibility checks. Use for “交付前检查”“交付级检查”“准备交付”“项目交付优化”“复现性检查”“删掉客户两个字”“去 AI 味”, legacy references to service_customer, repository handoff, accepted-run freezing, cross-machine or remote-GPU reproducibility, and final delivery of Python, R, MATLAB, machine-learning, simulation, data-analysis, paper-reproduction, or mixed projects with Chinese Markdown documentation.
 ---
 
-# service_customer — 交付前的项目体检与优化
+# service-customer — 证据驱动的项目交付验收
 
-这个技能用于在项目最终交付前，对仓库做一次系统化的"体检 + 优化 + 文档打磨"，让接收方在自己的电脑上能尽量顺利复现，并让所有 Markdown 读起来像真人写的、清晰、可执行。
+把仓库整理成可理解、可运行、可核验、可追溯的交付物。不要把“文件看起来整齐”当作完成；最终结论必须标明实际执行到哪一级，并指向证据。
 
-## 0. 启动前的硬性约束
+随附 Python 工具仅使用标准库，要求 Python 3.10 或更高版本。
 
-执行该技能时**必须**遵守以下约束。任何一条违反都属于失败。
+## 1. 硬性约束
 
-1. **不得一上来就大规模删除文件。** 先扫描结构、识别用途，再判断保留 / 删除 / 归档。删除前必须有明确依据。
-2. **复现优先于整洁。** 任何"看起来像中间产物"的文件，只要复现最终结果需要它，就必须保留。
-3. **拿不准的文件不要直接删。** 列入"待确认清单"或移动到 `archive/`、`deprecated/`、`backup/`，并在文档中标注。
-4. **所有 Markdown 不允许出现"客户"二字**，也不允许出现"交付给客户"、"满足客户需求"、"客户电脑"这类内部沟通口吻。可用替换：
-   - 客户电脑 → 本地电脑 / 目标电脑 / 复现环境 / 本地环境
-   - 交付给客户 → 项目交付 / 项目使用
-   - 满足客户需求 → 满足项目要求 / 满足使用要求
-   - 客户可复现 → 使用者可复现 / 本地可复现 / 接收方可复现
-5. **文档语言默认中文**，但命令、路径、环境名、包名、脚本名、参数名保持英文原样。
-6. **不允许出现硬编码个人电脑路径**：`/Users/...`、`C:\Users\...`、`/home/<某用户名>/...`、`D:\project\...` 等。一律改成相对路径或基于 `Path(__file__).resolve().parent` 的项目根定位。
-7. **结果一致性优先于文档美观。** 文档中的数字 / 表格 / 图必须与 `outputs/`（或对应结果目录）下当前实际产物一致。
-8. **不要承诺逐位一致**，除非项目本身能做到。涉及随机性的实验要写清 seed 和合理误差范围。
-9. **正式交付文档要收束。** 默认只保留一个详细复现文档和一个详细报告文档；README 只做简短入口。旧版说明、过程总结、中间尝试记录应归档到 `archive/legacy_docs/` 或类似目录，不作为正式 Markdown 入口。
-10. **只呈现最终最佳版本。** 报告正文只写最终推荐版本和必要基线/消融，不堆叠多轮中间尝试结果。中间目录可以保留用于追溯，但不要让接收方在文档中看到多个互相竞争的“推荐版本”。
-11. **报告必须解释技术细节。** 不能只贴表格。需要说明任务设置、方法差异、核心模块公式/伪代码、评价指标定义、关键结果、消融对照、限制和复现路径。
+1. 先扫描，后修改。不得在用途不明时删除、覆盖、移动或批量改名。
+2. 保留使用者已有改动。先检查 Git 状态；只修改任务范围内文件，不覆盖无关脏工作树。
+3. 复现和证据优先于整洁。被入口、配置、数据流程或 accepted run 引用的文件必须保留。
+4. 删除或移动前解析精确目标并说明影响。优先依赖 Git 历史；不要默认把大文件再次塞进仓库内的 `archive/`。
+5. 正式交付边界内的第一方 Markdown 不得出现内部沟通口吻，如“客户电脑”“交付给客户”。按上下文改为“本地环境”“目标环境”“项目交付”“使用者”。第三方、引用和历史证据不要机械改写；若它们进入交付包，单独说明。
+6. 不泄露凭据、私钥、个人用户名、主机名、绝对个人路径或受限数据。扫描只能报告位置和类型，不回显秘密正文。
+7. 文档中的命令、路径、数字、表格和图片必须对应真实文件。不能用“静态检查”冒充“实际运行”。
+8. 不承诺跨硬件逐位一致。记录 seed、随机性来源、验收容差和不可控差异。
+9. 报告正文突出最终推荐版本和必要基线/消融；失败和负结果保留在证据账本或归档中，不抹除来源。
+10. 不因为文件名含 `final` 就认定它是最终产物，也不因为含 `tmp`、`test` 就直接删除。以引用关系、运行证据、哈希和使用者确认判断。
 
-## 1. 执行流程（5 步）
+## 2. 先选择交付画像
 
-按下面顺序推进。每一步完成后给使用者一个简短状态更新（一句话即可），整段不要写成"我现在要做 X"的长篇陈述。
+识别项目类型、交付边界和验收目标，再加载对应参考文件：
 
-### Step 1：扫描结构与基线评估
+- 所有项目：读取 [references/project-profiles.md](references/project-profiles.md)。
+- 科研、机器学习、统计分析或论文复现：再读取 [references/scientific-ml.md](references/scientific-ml.md)。
+- Windows 与 Linux 混合、远程 GPU、多主机、断点续训或远程回传：再读取 [references/windows-linux-remote.md](references/windows-linux-remote.md)。
+- 输出最终验收表和 accepted-run 清单：读取 [references/delivery-report-schema.md](references/delivery-report-schema.md)。
 
-- `find` / `ls` 出仓库根目录、`docs/`、`scripts/`、`configs/`、`src/`、`outputs/`、`results/`、`data/`、`checkpoints/`、`figures/`、`logs/` 的布局。
-- 识别每类文件的用途（源码、配置、入口脚本、文档、结果、过程产物、临时文件、归档）。
-- 用 `git status` / `git log --oneline -n 10` 看仓库当前状态。
-- 输出：基线评估卡（见 §4 的输出规范），不做任何修改。
+至少确认：正式源码、正式文档、数据、权重、结果、历史材料分别是否进入交付包；哪些内容因许可证、体积、隐私或权限必须单独传递。
 
-### Step 2：硬性问题扫描（grep 级别）
+## 3. 证据等级
 
-按下面命令一项项跑，把每一项的命中结果记到清单里：
+只能声明已实际达到的最高等级：
 
-```bash
-# 1) "客户" 字样
-grep -rn "客户" <repo> --include="*.md"
-
-# 2) 硬编码绝对路径
-grep -rEn "/Users/|C:\\\\Users\\\\|/home/[^ /]+/|D:\\\\|E:\\\\" <repo> \
-     --include="*.md" --include="*.py" --include="*.yaml" --include="*.yml" \
-     --include="*.toml" --include="*.sh" --include="*.json" --include="*.R" --include="*.m"
-
-# 3) 个人用户名 / 主机名（先用 git config user.name 拿到候选名再 grep）
-USER=$(git -C <repo> config user.name)
-grep -rEn "${USER}|<可能的项目作者目录名>" <repo> --include="*.md" --include="*.py" ...
-
-# 4) AI 味词汇
-grep -rnE "综上所述|值得注意的是|本文将深入探讨|在当今快速发展的背景下|显著提升了项目的可复现性|本项目具有重要意义|充分体现了|极大地|全面赋能|打造闭环|鲁棒性强|泛化能力优异|致力于|赋能|秉承|至关重要|可谓|颇为|诚实结论|印证|机制分析|综合而言" <repo> --include="*.md"
-
-# 5) 常见冗余目录 / 文件
-find <repo> -maxdepth 3 -type d \( -name old -o -name tmp -o -name temp -o -name backup \
-     -o -name draft -o -name unused -o -name debug -o -name "*_old" -o -name "*_bak" \)
-```
-
-任何命中都进入 §3 的清理清单。
-
-### Step 3：分类整理与最小可复现核
-
-把仓库内容按下表归类，并据此决定保留 / 删除 / 归档：
-
-| 分类 | 处理 |
+| 等级 | 含义 |
 | --- | --- |
-| 最终源码（`src/`、入口脚本、最终配置） | **保留** |
-| 最终结果（`results/`、`figures/`、`tables/`、`outputs/<最新>` ） | **保留** |
-| 复现脚本（`run.sh`、`reproduce.sh`、`scripts/run_*.py` 等） | **保留**，必要时合并冗余入口 |
-| 中间训练 checkpoint / 旧结果 / 调试日志 | **归档**到 `archive/` 或 `.gitignore` 排除 |
-| 明显废弃的代码（旧版 `*.py.bak`、`old_*`、`draft_*`） | 移动到 `archive/`（**不要直接 rm**），并在 README 提及 |
-| 旧 Markdown / 中间版本说明 | 归档到 `archive/legacy_docs/`，正式 `docs/` 默认只保留复现文档和报告文档 |
-| 不确定文件 | 列"待确认清单"交给使用者裁决 |
-| 私人路径 / 私密信息（`.env`、`token`、`*.key`） | 立即提示使用者，不要把它写进任何文档或 commit |
+| `PASS_STATIC` | 结构、编码、路径、语法、引用和文档命令静态检查通过 |
+| `PASS_SMOKE` | 在小样本或安全参数下实际运行通过 |
+| `PASS_FULL` | 在声明环境中完成完整流程并核验产物 |
+| `PASS_ACCEPTED_ARTIFACT` | 已有 accepted run 的源码、数据、权重、预测和指标经哈希/重算核验 |
+| `NOT_RUN` | 未执行，说明原因和建议命令 |
+| `BLOCKED` | 缺数据、权重、许可证、硬件、凭据或外部权限 |
+| `FAIL` | 已执行且失败，保留失败证据与修复建议 |
 
-判断"删 vs 留"时的检查清单：
+`PASS_ACCEPTED_ARTIFACT` 不等于从零训练得到 `PASS_FULL`。静态语法通过也不等于入口可运行。
 
-- 删除后跑一遍最小复现命令是否还能跑通？跑不通就保留。
-- 该文件是否被其他脚本 import / 引用？被引用就保留。
-- 文件名是否含 `final`、`v_final`、`submit`、`paper`？通常是要保留的最终版本。
-- 文件名是否含 `tmp`、`test_`、`debug_`、`old_`、`未使用`、`备份`？一般可归档但**不直接 rm**。
+## 4. 执行流程
 
-### Step 4：文档与代码优化
+下面的 `scripts/*.py` 指本 skill 随附工具。默认在 skill 目录执行，`<repo>` 替换为目标项目的绝对或相对路径；输出文件需要进入目标项目时显式写成 `<repo>/...`。
 
-按 §2 的检查清单逐项修改。每一项完成后用 `git diff` 自查改动是否符合预期。
+### Step 1：建立只读基线
 
-文档优化的最低要求（见 §2.4）。代码优化主要做四件事：
-
-1. 把散落的硬编码路径改成 `Path(__file__).resolve().parents[N]` 风格的项目根自动定位。
-2. 把多处重复的路径常量统一到 `configs/` 或 `src/<pkg>/paths.py`。
-3. 在数据下载 / 环境检查脚本里加上明确的失败提示（缺什么、去哪补）。
-4. 给入口脚本加上 `--help` 友好提示与默认值，避免使用者必须读源码才知道怎么跑。
-
-文档收束的默认目标：
-
-- `README.md`：只保留项目一句话说明、正式文档入口、最终结果目录、快速检查命令。
-- `docs/reproduction.md`：详细复现文档，写清环境、命令、预期输出、常见问题、结果校验。
-- `docs/report.md`：详细技术报告，写清方法实现、指标定义、结果表、消融分析、结论。
-- 其它历史说明移动到 `archive/legacy_docs/` 并改成 `.bak` 或在 README 中明确为归档材料。
-- 正式文档中只保留最终最佳结果目录；中间尝试只在“消融/优化前对照”中保留必要数字。
-
-### Step 5：复现校验与最终报告
-
-- 静态校验：
-
-  ```bash
-  # 入口脚本可执行
-  python -c "import ast, pathlib; [ast.parse(p.read_text()) for p in pathlib.Path('scripts').glob('*.py')]"
-
-  # 文档中提到的所有 scripts/*.py 真实存在
-  grep -hE "^[[:space:]]*python scripts/" <repo>/**/*.md | awk '{print $2}' | sort -u | \
-    while read f; do test -f "<repo>/$f" && echo "OK $f" || echo "MISS $f"; done
-
-  # AUTO 标记块（如果使用自动数字回填机制）
-  grep -n "AUTO:" <repo>/docs/*.md
-  ```
-
-- 数字校准（涉及训练 / 评测的项目）：
-  - 如果项目里有自动数字回填脚本（例如 `refresh_*.py`），先跑一次让 md 与 CSV 同步。
-  - 否则手工抽 3 个关键数字（主表准确率、最佳超参、模型大小），与文档对照。
-
-- 最终交付检查清单（输出格式见 §4）：必须给出"全部通过"或"哪几条未达标 + 为什么"。
-
-## 2. 检查清单
-
-### 2.1 仓库布局
-
-- [ ] 顶层目录命名清晰（`src/`、`scripts/`、`configs/`、`docs/`、`outputs/`、`data/` 等）
-- [ ] 没有顶层散落的临时文件（`a.py`、`test.ipynb`、`tmp.csv` ）
-- [ ] `.gitignore` 排除了大体积过程产物（`checkpoints/`、`*.pt`、`logs/`、`*.npy`、`__pycache__/` 等）
-- [ ] 没有意外提交的私密文件（`.env`、`*.key`、`*.pem`、`token.json`）
-
-### 2.2 路径与配置
-
-- [ ] 没有任何 `/Users/...`、`C:\Users\...`、`/home/<某用户>/...`、`D:\...` 形式的绝对路径
-- [ ] 路径用 `Path(__file__).resolve().parents[N]` 或 `pathlib` 自动定位
-- [ ] 所有数据 / 结果路径都集中在 `configs/` 或 `paths.py`，不散落在多个脚本里
-- [ ] `--data-root` / `--output-dir` 等命令行参数能覆盖默认路径，方便接收方放到自己的目录
-
-### 2.3 环境与依赖
-
-- [ ] `environment.yml` / `requirements.txt` / `renv.lock` / `DESCRIPTION` 之一存在并锁定主要依赖版本
-- [ ] Python 项目说明 Python 版本（如 `3.8` / `3.10` ）
-- [ ] 涉及深度学习的项目说明 CUDA / cuDNN / PyTorch / TensorFlow 版本组合
-- [ ] R / MATLAB 项目说明运行环境版本与必装包
-- [ ] 提供至少一种"无 conda" 的备选安装方式（venv + pip / Docker）
-- [ ] 提供环境自检脚本（如 `scripts/check_runtime.py`）
-
-### 2.4 Markdown 文档（重点）
-
-每份 md 都过一遍下面的清单：
-
-- [ ] 不含"客户"二字
-- [ ] 不含 §0 列出的 AI 味词汇
-- [ ] 句子简短直接，没有论文腔 / 公关腔 / 推广腔
-- [ ] 复现命令可以原样复制粘贴，且每条命令前面写明：**目的、运行命令、预期输出、失败时常见原因**
-- [ ] 正式文档入口收束为 `README.md` + 一个复现文档 + 一个报告文档，旧文档已归档
-- [ ] 复现文档只回答“怎么装、怎么跑、怎么看是否成功”，不塞长篇实验讨论
-- [ ] 报告文档写清技术实现细节、公式/伪代码、指标定义、方法对比、结果分析和消融
-- [ ] 报告正文只保留最终最佳版本；中间尝试不作为主结果展示
-- [ ] 至少包含以下内容（README 或 `docs/reproduction_guide.md`）：
-  - [ ] 项目简介
-  - [ ] 项目目录结构
-  - [ ] 环境要求（OS / Python / CUDA / 显存 / 磁盘 / 网络）
-  - [ ] 环境配置步骤（conda + pip 双路径）
-  - [ ] 数据集准备步骤（下载来源、放置位置、目录结构、校验方式）
-  - [ ] 一键复现命令
-  - [ ] 分步运行命令
-  - [ ] 输出结果位置
-  - [ ] 如何验证复现成功
-  - [ ] 常见问题排查
-  - [ ] 注意事项 / 已知限制
-
-### 2.5 数据集（公开数据不打包时）
-
-- [ ] 数据集名称与官方链接
-- [ ] 是否需要注册 / 申请 / 同意协议
-- [ ] 下载后应放在哪个目录
-- [ ] 解压后推荐目录结构 / 文件名是否需保持原样
-- [ ] 校验方式（行数、文件大小、MD5、`scripts/check_data.py`）
-- [ ] 离线场景的手动下载 / 拷贝步骤
-- [ ] 下载失败 / 不完整时的处理
-
-### 2.6 模型权重（不随项目打包时）
-
-- [ ] 是否需要自行训练
-- [ ] 训练命令与显存需求
-- [ ] 训练后权重保存位置
-- [ ] 推理脚本如何读取权重
-- [ ] 是否提供公开预训练权重链接
-
-### 2.7 随机性与误差
-
-- [ ] 写明使用的 seed
-- [ ] 哪些结果可能有轻微波动（多 seed 平均、CUDA 非确定算子）
-- [ ] 合理误差范围（例如 ±0.5 pp）
-- [ ] 不承诺"完全逐位一致"，除非项目能做到
-
-### 2.8 结果一致性
-
-- [ ] 文档中的主表 / 关键数字与 `outputs/`（或对应结果目录）的 CSV 一致
-- [ ] 文档中的图与 `figures/` 下的实际图对应
-- [ ] 文档只指向一个最终推荐结果目录；如有旧结果目录，必须标为归档 / 对照 / 消融
-- [ ] 自动回填脚本（如有）跑一次后无变化
-- [ ] 时间戳 / 版本号 / commit hash（如文档中出现）已更新
-
-## 3. 处理模板
-
-### 3.1 "客户" 替换
+1. 列出顶层结构、正式入口、文档、环境文件、数据、权重、结果、日志和大文件。
+2. 执行 `git status -sb`、查看远端与最近提交；不是 Git 仓库时明确记录。
+3. 使用跨平台扫描器，不依赖目标机一定存在 `grep`、`find` 或 `awk`：
 
 ```bash
-# 先列举出现位置
-grep -rn "客户" <repo> --include="*.md"
-
-# 逐处替换（按上下文选择最合适的词）
-# 客户电脑 → 本地电脑 / 目标电脑 / 复现环境
-# 客户可复现 → 使用者可复现 / 本地可复现
-# 交付给客户 → 项目交付 / 项目使用
-# 满足客户需求 → 满足项目要求 / 满足使用要求
+python scripts/audit_repo.py <repo> --json-output <repo>/delivery-audit.json --markdown-output <repo>/delivery-audit.md
 ```
 
-不要做无脑的全局替换。每一处都要看上下文。
+4. 输出基线评估：项目画像、正式边界、当前可运行入口、accepted run 候选、P0/P1/P2 风险和未掌握的信息。此步骤不修改项目。
 
-### 3.2 硬编码路径替换
+### Step 2：制定最小修复方案
 
-Python 模板：
+按“必须修复 / 建议修复 / 需使用者裁决”分类。每项写清：目标文件、改动、验证方式、失败回退和是否影响 accepted run。
 
-```python
-from pathlib import Path
+优先处理：凭据与个人路径、损坏命令、缺失入口、数据/权重来源不明、文档与结果不一致、覆盖正式产物的风险。整理目录和措辞排在其后。
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]  # 视脚本深度调整 parents[N]
-DATA_ROOT = PROJECT_ROOT / "data"
-OUTPUT_ROOT = PROJECT_ROOT / "outputs"
-```
+### Step 3：收敛正式入口和交付边界
 
-R 模板：
+1. 为源码、数据、权重、结果和历史材料指定唯一权威入口或清单。
+2. README 保持轻量，但文档数量服从项目需要；允许 reproduction guide、technical report、data card、model card、API 文档并存，禁止多个互相冲突的权威说明。
+3. 至少提供一个经过验证的安装路径。只有实际检查过时才提供第二套 conda、pip、Docker、renv 或 MATLAB 路径。
+4. 入口应支持 `--help`、显式数据/输出目录、非覆盖默认值、清晰失败提示和可用的 smoke 模式。
+5. 代码、数据、权重和结果按许可证、隐私、体积和更新频率分包；对不入库内容提供来源、放置位置、大小和校验值。
 
-```r
-project_root <- here::here()       # 推荐 here 包；或 rprojroot::find_rstudio_root_file()
-data_root    <- file.path(project_root, "data")
-output_root  <- file.path(project_root, "outputs")
-```
+### Step 4：验证文档命令和运行路径
 
-MATLAB 模板：
-
-```matlab
-project_root = fileparts(mfilename('fullpath'));
-data_root    = fullfile(project_root, '..', 'data');
-output_root  = fullfile(project_root, '..', 'outputs');
-```
-
-入口脚本统一暴露 CLI 参数：
-
-```python
-parser.add_argument("--data-root", default=str(DATA_ROOT))
-parser.add_argument("--output-dir", default=str(OUTPUT_ROOT))
-```
-
-### 3.3 README 推荐骨架
-
-```markdown
-# <项目名>
-
-<一句话说明：做了什么、用什么数据、主要结果指向哪份报告>
-
-## 目录速览
-
-| 路径 | 内容 |
-| --- | --- |
-| `src/` | 算法实现 |
-| `scripts/` | 复现入口脚本 |
-| `configs/` | 默认运行配置 |
-| `docs/` | 报告与复现说明 |
-| `data/` | 数据集放置目录（不随项目提供，需另外下载） |
-| `outputs/` | 最近一次跑出的 CSV、PNG、env.json |
-
-## 1. 快速开始
+先静态检查所有正式 Markdown 命令块：
 
 ```bash
-conda env create -f environment.yml
-conda activate <env_name>
-python scripts/run_all.py
+python scripts/check_doc_commands.py <repo>
 ```
 
-详见 [`docs/reproduction_guide.md`](docs/reproduction_guide.md)。
+它必须拦截损坏的 `+ --arg` 拼接、错误续行符、缺失脚本、明显损坏的 PowerShell venv 路径和不完整代码围栏。
 
-## 2. 数据准备
-（来源 / 下载步骤 / 目录结构 / 校验）
+默认只检查 README、`docs/` 和正式报告等第一方入口；只有使用者明确要求审查归档、第三方或数据目录中的 Markdown 时才增加 `--all-markdown`。
 
-## 3. 分步复现
-（命令 + 每条命令的预期输出）
+然后按风险逐级验证：
 
-## 4. 输出位置 & 如何验证
+1. 对入口执行 `--help` 或等价无副作用探针。
+2. 执行环境、数据、权重和输出自检。
+3. 执行小样本 smoke test，写入独立临时输出目录。
+4. 只有时间、硬件、数据和授权允许时执行完整流程。
+5. 文档中确需自动执行的安全命令块，在围栏前加 `<!-- delivery-check: run -->`，再显式运行：
 
-## 5. 常见问题
+```bash
+python scripts/check_doc_commands.py <repo> --execute-tagged
 ```
 
-### 3.4 reproduction_guide.md 推荐章节
+不要自动执行安装、下载、删除、远程连接、训练或发布命令。
 
-```markdown
-# 复现说明
+### Step 5：冻结 accepted run 与核验清单
 
-§0 推荐配置（OS / Python / 显存 / 磁盘 / 网络）+ 参考耗时
-§1 环境准备（conda 主路径 + pip/venv 备选 + 验证命令 + 激活失败排查）
-§2 环境自检（check_runtime.py 用法）
-§3 数据准备（自动下载 / 手动下载 / 校验 / 失败处理）
-§4 复现执行（一键 + 分步 + 子集）
-§5 结果校验（关键产物清单 + 与基准结果偏差排查）
-§6 常见问题（≥ 6 条按场景分组）
+生成机器可读清单：
+
+```bash
+python scripts/build_delivery_manifest.py <repo> --output <repo>/delivery-manifest.json --evidence-level PASS_STATIC
+python scripts/verify_delivery_manifest.py <repo> <repo>/delivery-manifest.json
 ```
 
-### 3.5 环境自检脚本骨架
+清单至少记录：Git 分支/提交/脏状态、相对路径、字节数、SHA256、环境描述文件、外部 artifact、证据等级和生成时间。科研项目还应记录数据划分、seed、硬件、软件栈、模型选择规则、checkpoint、预测、指标和置信区间来源；缺失事实写 `not recorded`，不得事后猜测。
 
-```python
-# scripts/check_runtime.py
-import importlib, sys
-REQUIRED = ["torch", "numpy", "pandas", "yaml", "sklearn", "scipy", "matplotlib", "tqdm"]
+### Step 6：交付收尾
 
-for mod in REQUIRED:
-    try:
-        m = importlib.import_module(mod)
-        print(f"{mod}: {getattr(m, '__version__', 'unknown')}")
-    except Exception:
-        print(f"{mod}: MISSING")
-        sys.exit(1)
-```
+1. 重新运行扫描、命令检查、manifest 验证和适用测试。
+2. 用 `git diff` 确认没有无关改动、秘密和大文件误入。
+3. 输出最终验收表；每条包含状态、证据路径和限制。
+4. 明确列出未达到的更高等级，不以“全部通过”掩盖 `NOT_RUN` 或 `BLOCKED`。
 
-## 4. 输出规范
+## 5. 文档质量规则
 
-执行该技能时，按下面顺序输出（中间过程可以省略，但下面 4 块必须给到使用者）。
+- 默认使用中文说明，命令、参数、路径、包名和代码标识保持原样。
+- 用事实、数字、限制和操作步骤替代空泛形容词。不要通过机械禁词误伤“鲁棒性”“机制分析”等有技术含义的表达。
+- 每组关键命令写明：目的、工作目录、命令、预期产物、成功标志、失败排查。
+- Bash、PowerShell 和 CMD 分开给出；不得把不同 shell 的续行符混用。
+- 正式结果只指向一个 accepted run；旧结果明确标为对照、负结果、历史或未采用方案。
+- 数据和权重说明包含来源、访问条件、再分发限制、目录结构、校验方法和离线方案。
 
-### 4.1 基线评估卡（Step 1 后）
+## 6. 最终输出
 
-```
-基线评估
-- 项目类型：<Python/R/MATLAB/混合>
-- 入口脚本：<列出>
-- 文档清单：<列出>
-- 结果目录：<列出>
-- 数据集：<是否在仓库内 / 下载链接是否清楚>
-- 环境文件：<environment.yml / requirements.txt / 都没有>
-- 风险点：<3-5 条最值得先解决的问题>
-```
+最终答复必须包含：
 
-### 4.2 命中清单（Step 2 后）
+1. 改动摘要和正式入口。
+2. 验收等级与实际执行命令。
+3. 通过项、失败项、`NOT_RUN`、`BLOCKED` 及原因。
+4. accepted run 与 manifest 路径。
+5. 未纳入交付包的内容及获取方式。
+6. 删除、移动、归档或外部传输行为及可恢复性。
 
-```
-命中清单
-- "客户" 字样：N 处（文件:行号 …）
-- 硬编码绝对路径：N 处（文件:行号 …）
-- AI 味词汇：N 处（文件:行号 …）
-- 冗余 / 待归档目录：N 个
-- 缺失的文档章节：…
-- 缺失的环境 / 数据说明：…
-```
+不要引用不存在的技能名称。需要文档、PDF、演示文稿、表格、GitHub 或科研写作能力时，仅在当前会话确实提供相应技能或工具时调用；否则执行安全的基础检查并披露边界。
 
-### 4.3 修改方案（Step 3 前）
+## 7. 反模式
 
-按"必须做 / 建议做 / 待使用者裁决"三类列出，每条写清"动什么 + 风险"。涉及删除 / 移动文件的，使用者点头之前不要执行。
-
-### 4.4 最终交付检查表（Step 5 后）
-
-```
-交付前检查
-[ ] 全部 md 不含"客户"二字
-[ ] 没有硬编码绝对路径
-[ ] 一键复现命令可执行（已静态校验）
-[ ] 文档命令与 scripts/ 下脚本一一对应
-[ ] 正式文档已收束为 README + 复现文档 + 报告文档
-[ ] 旧 Markdown / 中间版本说明已归档，不作为正式入口
-[ ] 报告只保留最终最佳版本和必要对照，不堆叠中间尝试
-[ ] 报告写清技术实现细节、指标定义、结果分析和消融结论
-[ ] 数据集下载步骤完整
-[ ] 环境配置步骤覆盖 conda + pip 双路径
-[ ] 关键数字与 outputs/ 下 CSV 一致
-[ ] 文档只指向一个最终推荐结果目录
-[ ] 没有泄露私人路径 / token / 私密文件
-[ ] 已知限制与误差范围已写明
-[ ] AI 味词汇清理完毕
-```
-
-未通过项必须列出原因和建议处理方式，不要直接打勾混过去。
-
-## 5. 反模式（务必避免）
-
-- 不要在没看清楚的情况下 `rm -rf` 任何目录。
-- 不要为了"看起来整洁"删掉复现需要的文件。
-- 不要把"客户"机械全局替换成"用户"——有些场景应该是"使用者"或"复现环境"。
-- 不要把所有 md 重写成同一种模板。每份文档都有自己的目标读者，README 要轻、reproduction_guide 要细、final_report 要技术。
-- 不要在文档里写"经过本次优化，本项目可复现性显著提升"这类总结性套话。
-- 不要为了避免 AI 味把文档改得过于口语化。技术文档允许严谨，但不允许浮夸和空洞。
-- 不要在没有跑过 / 没有静态校验过的情况下声称"已通过复现校验"。
-- 不要承诺"完全一致"或"零误差"，除非项目本身确实能保证。
-
-## 6. 与其它技能的协作
-
-- 涉及修改 `~/.claude/settings.json` 的需求 → 走 `update-config` 技能。
-- 涉及代码审查（diff 级评审）→ 走 `review` / `simplify` 技能。
-- 涉及安全检查（凭证泄露 / 风险代码）→ 走 `security-review` 技能。
-- 该技能只负责"交付前的项目级体检与文档打磨"，不要越权去做完整代码评审或安全审计。
+- 未看清目标就递归删除、批量移动或覆盖结果目录。
+- 把 `.gitignore` 当成已移除历史提交中的大文件或秘密。
+- 把归档目录当垃圾桶，导致仓库体积继续增长。
+- 在本机通过一次就声称跨平台或跨 GPU 完全复现。
+- 只校验脚本存在，不校验 Markdown 命令是否已经损坏。
+- 把不同主机、不同源码哈希或不同数据版本的断点拼接成同一次实验。
+- 修改 accepted 结果后仍沿用旧 manifest 或旧报告数字。
+- 为“去 AI 味”进行无上下文全局替换。
