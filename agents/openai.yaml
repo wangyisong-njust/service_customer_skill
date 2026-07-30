@@ -1,0 +1,4 @@
+interface:
+  display_name: "项目交付验收"
+  short_description: "用证据分级完成项目交付、跨平台复现核验、清单冻结与最终验收"
+  default_prompt: "Use $service-customer to audit, repair, validate, and package this project for evidence-backed delivery."
